@@ -1,0 +1,48 @@
+
+name: CD - Minikube
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: minikube-deployment
+  cancel-in-progress: false
+
+jobs:
+  verify-runner:
+    name: Verify Windows runner connectivity
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, windows, x64, minikube-deploy]
+    timeout-minutes: 5
+
+    steps:
+      - name: Verify Docker and Kubernetes access
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          Write-Host "Windows user:"
+          whoami
+
+          Write-Host "Docker Engine:"
+          docker info --format '{{.ServerVersion}}'
+          if ($LASTEXITCODE -ne 0) {
+              throw "Docker Engine is unavailable."
+          }
+
+          Write-Host "Kubernetes context:"
+          minikube kubectl -- config current-context
+          if ($LASTEXITCODE -ne 0) {
+              throw "Kubernetes context check failed."
+          }
+
+          Write-Host "Product-service Deployment:"
+          minikube kubectl -- --context=minikube --namespace=default get deployment product-service -o wide
+          if ($LASTEXITCODE -ne 0) {
+              throw "Cannot access Product-service in Minikube."
+          }
+
+          Write-Host "Runner connectivity verification successful!"
