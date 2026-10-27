@@ -101,3 +101,35 @@ jobs:
           SPRING_DATASOURCE_PASSWORD: ci_app_password
           JWT_SECRET: ci-test-only-jwt-key-not-for-production-123456789
         run: mvn -B -ntp clean verify
+
+  docker-build:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Build Product-service image
+        run: |
+          docker build --progress=plain \
+            -t ecommerce-product-service:ci \
+            ./backend/product-service
+
+      - name: Build Produser image
+        run: |
+          docker build --progress=plain \
+            -t ecommerce-produser:ci \
+            ./backend/produser
+
+      - name: Build frontend image
+        run: |
+          docker build --progress=plain \
+            -t ecommerce-frontend:ci \
+            ./frontend
+
+      - name: Verify built images
+        run: |
+          docker image inspect ecommerce-product-service:ci
+          docker image inspect ecommerce-produser:ci
+          docker image inspect ecommerce-frontend:ci
