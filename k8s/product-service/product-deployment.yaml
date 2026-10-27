@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: product-service
-          image: ecommerce-product-service:local
+          image: ecommerce-product-service:v1
           imagePullPolicy: IfNotPresent
 
           ports:
