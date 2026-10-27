@@ -104,6 +104,7 @@ jobs:
 
   docker-build:
     name: Docker image builds
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
 
     steps:
@@ -133,3 +134,63 @@ jobs:
           docker image inspect ecommerce-product-service:ci
           docker image inspect ecommerce-produser:ci
           docker image inspect ecommerce-frontend:ci
+
+  publish-images:
+    name: Publish Docker images to GHCR
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [product-service, produser]
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Prepare image version
+        run: |
+          echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+          echo "VERSION=${GITHUB_SHA}" >> "$GITHUB_ENV"
+
+      - name: Build release Docker images
+        run: |
+          docker build \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            -t "$IMAGE_PREFIX/ecommerce-product-service:$VERSION" \
+            ./backend/product-service
+
+          docker build \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            -t "$IMAGE_PREFIX/ecommerce-produser:$VERSION" \
+            ./backend/produser
+
+          docker build \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            -t "$IMAGE_PREFIX/ecommerce-frontend:$VERSION" \
+            ./frontend
+
+      - name: Log in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" |
+            docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Publish release images
+        run: |
+          docker push "$IMAGE_PREFIX/ecommerce-product-service:$VERSION"
+          docker push "$IMAGE_PREFIX/ecommerce-produser:$VERSION"
+          docker push "$IMAGE_PREFIX/ecommerce-frontend:$VERSION"
+
+      - name: Display published image digests
+        run: |
+          docker image inspect --format '{{json .RepoDigests}}' \
+            "$IMAGE_PREFIX/ecommerce-product-service:$VERSION"
+
+          docker image inspect --format '{{json .RepoDigests}}' \
+            "$IMAGE_PREFIX/ecommerce-produser:$VERSION"
+
+          docker image inspect --format '{{json .RepoDigests}}' \
+            "$IMAGE_PREFIX/ecommerce-frontend:$VERSION"
