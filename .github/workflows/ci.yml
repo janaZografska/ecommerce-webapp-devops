@@ -58,6 +58,11 @@ jobs:
           SPRING_DATASOURCE_PASSWORD: ci_app_password
         run: mvn -B -ntp clean verify
 
+      - name: Simulate CI failure
+        run: |
+          echo "Testing GitHub Actions failure detection"
+          exit 1
+
   produser:
     name: Produser tests
     runs-on: ubuntu-latest
