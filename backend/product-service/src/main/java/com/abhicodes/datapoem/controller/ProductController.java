@@ -4,6 +4,7 @@ import com.abhicodes.datapoem.entity.Product;
 import com.abhicodes.datapoem.service.ProductService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.http.ResponseEntity;
 
 import java.util.List;
 
@@ -15,8 +16,10 @@ public class ProductController {
     private ProductService prodService;
 
     @GetMapping("/products")
-    public List<Product> displayAll() {
-        return prodService.displayAllProducts();
+    public ResponseEntity<List<Product>> displayAll() {
+        return ResponseEntity.ok()
+                .header("X-App-Version", "v2")
+                .body(prodService.displayAllProducts());
     }
 
     @PostMapping("/{id}")

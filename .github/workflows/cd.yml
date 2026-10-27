@@ -3,6 +3,10 @@ name: CD - Minikube
 
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
@@ -13,43 +17,47 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy-product-service:
-    name: Deploy Product-service to Minikube
-    if: github.ref == 'refs/heads/main'
+  deploy-application:
+    name: Deploy application to Minikube
+    if: >-
+      ${{
+        (github.event_name == 'workflow_dispatch' &&
+         github.ref == 'refs/heads/main') ||
+        (github.event_name == 'workflow_run' &&
+         github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.event == 'push' &&
+         github.event.workflow_run.head_branch == 'main' &&
+         github.event.workflow_run.head_repository.full_name == github.repository)
+      }}
+
     runs-on: [self-hosted, windows, x64, minikube-deploy]
-    timeout-minutes: 15
+    timeout-minutes: 30
+
+    env:
+      RELEASE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
 
     steps:
-      - name: Checkout repository
+      - name: Checkout approved release
         uses: actions/checkout@v7
+        with:
+          ref: ${{ env.RELEASE_SHA }}
 
-      - name: Verify Docker and Kubernetes access
+      - name: Verify Docker and Minikube
         shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
 
-          Write-Host "Windows user:"
-          whoami
-
-          Write-Host "Docker Engine:"
           docker info --format '{{.ServerVersion}}'
           if ($LASTEXITCODE -ne 0) {
-              throw "Docker Engine is unavailable."
+            throw "Docker Engine is unavailable."
           }
 
-          Write-Host "Kubernetes context:"
-          minikube kubectl -- config current-context
+          minikube kubectl -- --context=minikube --namespace=default get deployments
           if ($LASTEXITCODE -ne 0) {
-              throw "Kubernetes context check failed."
+            throw "Minikube is unavailable."
           }
 
-          Write-Host "Product-service Deployment:"
-          minikube kubectl -- --context=minikube --namespace=default get deployment product-service -o wide
-          if ($LASTEXITCODE -ne 0) {
-              throw "Cannot access Product-service in Minikube."
-          }
-
-          Write-Host "Runner connectivity verification successful!"
+          Write-Host "Docker and Kubernetes verified."
 
       - name: Log in to GHCR
         uses: docker/login-action@v4
@@ -58,55 +66,54 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Download and load Product-service image
+      - name: Download and load all application images
         shell: powershell
-        env:
-          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $services = @(
+            "ecommerce-product-service",
+            "ecommerce-produser",
+            "ecommerce-frontend"
+          )
+
+          foreach ($service in $services) {
+            $image = "ghcr.io/janazografska/${service}:$env:RELEASE_SHA"
+
+            Write-Host "Downloading $image"
+            docker pull $image
+            if ($LASTEXITCODE -ne 0) {
+              throw "Docker pull failed: $image"
+            }
+
+            Write-Host "Loading image into Minikube..."
+            minikube image load $image
+            if ($LASTEXITCODE -ne 0) {
+              throw "Minikube image load failed: $image"
+            }
+          }
+
+          $availableImages = minikube image ls
+          if ($LASTEXITCODE -ne 0) {
+            throw "Cannot inspect Minikube images."
+          }
+
+          foreach ($service in $services) {
+            $image = "ghcr.io/janazografska/${service}:$env:RELEASE_SHA"
+
+            if (-not ($availableImages | Select-String -SimpleMatch $image)) {
+              throw "Image missing from Minikube: $image"
+            }
+          }
+
+          Write-Host "All three approved images are available."
+
+      - name: Deploy Product-service
+        shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
 
           $image = "ghcr.io/janazografska/ecommerce-product-service:$env:RELEASE_SHA"
-
-          Write-Host "Downloading approved image: $image"
-
-          docker pull $image
-
-          if ($LASTEXITCODE -ne 0) {
-              throw "Failed to download image from GHCR."
-          }
-
-          Write-Host "Loading image into Minikube..."
-
-          minikube image load $image
-
-          if ($LASTEXITCODE -ne 0) {
-              throw "Failed to load image into Minikube."
-          }
-
-          Write-Host "Verifying image availability..."
-
-          $images = minikube image ls
-
-          if ($LASTEXITCODE -ne 0) {
-              throw "Failed to list Minikube images."
-          }
-
-          if (-not ($images | Select-String -SimpleMatch $image)) {
-              throw "Image not found in Minikube's image store."
-          }
-
-          Write-Host "Approved image successfully loaded into Minikube!"
-
-      - name: Deploy Product-service to Minikube
-        shell: powershell
-        env:
-          RELEASE_SHA: ${{ github.sha }}
-        run: |
-          $ErrorActionPreference = "Stop"
-
-          $image = "ghcr.io/janazografska/ecommerce-product-service:$env:RELEASE_SHA"
-
-          Write-Host "Deploying approved image: $image"
 
           & .\scripts\deploy-product-service.ps1 `
             -Image $image `
@@ -114,4 +121,137 @@ jobs:
             -CheckCluster `
             -Deploy
 
-          Write-Host "Product-service deployment completed successfully!"
+          if (-not $?) {
+            throw "Product-service deployment failed."
+          }
+
+      - name: Deploy Produser and Frontend
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $kube = @(
+            "kubectl", "--",
+            "--context=minikube",
+            "--namespace=default"
+          )
+
+          $services = @("produser", "frontend")
+
+          foreach ($service in $services) {
+            $image = "ghcr.io/janazografska/ecommerce-${service}:$env:RELEASE_SHA"
+            $deploymentName = "deployment/$service"
+            $imageArgument = "${service}=$image"
+
+            Write-Host "Validating $service deployment..."
+
+            & minikube @kube set image `
+              $deploymentName $imageArgument `
+              --dry-run=server -o name
+
+            if ($LASTEXITCODE -ne 0) {
+              throw "Server-side validation failed: $service"
+            }
+
+            Write-Host "Deploying $service..."
+
+            & minikube @kube set image `
+              $deploymentName $imageArgument
+
+            if ($LASTEXITCODE -ne 0) {
+              throw "Image update failed: $service"
+            }
+
+            & minikube @kube rollout status `
+              $deploymentName --timeout=180s
+
+            if ($LASTEXITCODE -ne 0) {
+              throw "Rollout failed: $service"
+            }
+
+            $deploymentJson = & minikube @kube get `
+              deployment $service -o json
+
+            if ($LASTEXITCODE -ne 0) {
+              throw "Cannot inspect deployment: $service"
+            }
+
+            $deployment = $deploymentJson | Out-String | ConvertFrom-Json
+
+            $container = $deployment.spec.template.spec.containers |
+              Where-Object { $_.name -eq $service }
+
+            if ($container.image -ne $image) {
+              throw "Deployed image mismatch: $service"
+            }
+
+            $expectedReplicas = [int]$deployment.spec.replicas
+            $availableReplicas = [int]$deployment.status.availableReplicas
+
+            if ($availableReplicas -lt $expectedReplicas) {
+              throw "Insufficient available replicas: $service"
+            }
+
+            & minikube @kube annotate `
+              $deploymentName `
+              "kubernetes.io/change-cause=image=$image commit=$env:RELEASE_SHA" `
+              --overwrite
+
+            if ($LASTEXITCODE -ne 0) {
+              throw "Failed to record change cause: $service"
+            }
+
+            & minikube @kube annotate `
+              $deploymentName `
+              "devops.local/git-commit=$env:RELEASE_SHA" `
+              --overwrite
+
+            if ($LASTEXITCODE -ne 0) {
+              throw "Failed to record commit: $service"
+            }
+
+            $endpointsJson = & minikube @kube get endpointslice `
+              -l "kubernetes.io/service-name=$service" -o json
+
+            if ($LASTEXITCODE -ne 0) {
+              throw "Cannot inspect Service endpoints: $service"
+            }
+
+            $endpointSlices = $endpointsJson |
+              Out-String | ConvertFrom-Json
+
+            $readyEndpoints = @(
+              $endpointSlices.items |
+                ForEach-Object { $_.endpoints } |
+                Where-Object { $_.conditions.ready -ne $false }
+            )
+
+            if ($readyEndpoints.Count -lt 1) {
+              throw "No ready Service endpoints for $service"
+            }
+
+            Write-Host "$service deployment verified!"
+          }
+
+      - name: Verify Frontend HTTP response
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $html = & minikube kubectl -- `
+            --context=minikube `
+            --namespace=default `
+            get --raw "/api/v1/namespaces/default/services/http:frontend:80/proxy/"
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Frontend HTTP smoke test failed."
+          }
+
+          $htmlText = $html -join "`n"
+
+          if ($htmlText -notmatch '(?i)<(?:!doctype\s+html|html)\b') {
+            throw "Frontend did not return an HTML document."
+          }
+
+          Write-Host "Frontend HTTP smoke test passed!"
+          Write-Host "Application release $env:RELEASE_SHA deployed successfully!"
