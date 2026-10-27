@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 concurrency:
   group: minikube-deployment
@@ -46,3 +47,49 @@ jobs:
           }
 
           Write-Host "Runner connectivity verification successful!"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download and load Product-service image
+        shell: powershell
+        env:
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $image = "ghcr.io/janazografska/ecommerce-product-service:$env:RELEASE_SHA"
+
+          Write-Host "Downloading approved image: $image"
+
+          docker pull $image
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "Failed to download image from GHCR."
+          }
+
+          Write-Host "Loading image into Minikube..."
+
+          minikube image load $image
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "Failed to load image into Minikube."
+          }
+
+          Write-Host "Verifying image availability..."
+
+          $images = minikube image ls
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "Failed to list Minikube images."
+          }
+
+          if (-not ($images | Select-String -SimpleMatch $image)) {
+              throw "Image not found in Minikube's image store."
+          }
+
+          Write-Host "Approved image successfully loaded into Minikube!"
