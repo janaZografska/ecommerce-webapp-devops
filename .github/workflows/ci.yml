@@ -1,0 +1,196 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - develop
+      - main
+
+  push:
+    branches:
+      - develop
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  product-service:
+    name: Product-service tests
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root_password
+          MYSQL_DATABASE: stock_db
+          MYSQL_USER: stock_app
+          MYSQL_PASSWORD: ci_app_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci_root_password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+
+    defaults:
+      run:
+        working-directory: backend/product-service
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java 11
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '11'
+          cache: maven
+          cache-dependency-path: backend/product-service/pom.xml
+
+      - name: Run Product-service tests
+        env:
+          SPRING_DATASOURCE_URL: jdbc:mysql://127.0.0.1:3306/stock_db
+          SPRING_DATASOURCE_USERNAME: stock_app
+          SPRING_DATASOURCE_PASSWORD: ci_app_password
+        run: mvn -B -ntp clean verify
+
+  produser:
+    name: Produser tests
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root_password
+          MYSQL_DATABASE: stock_db
+          MYSQL_USER: stock_app
+          MYSQL_PASSWORD: ci_app_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci_root_password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+
+    defaults:
+      run:
+        working-directory: backend/produser
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java 11
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '11'
+          cache: maven
+          cache-dependency-path: backend/produser/pom.xml
+
+      - name: Run Produser tests
+        env:
+          SPRING_DATASOURCE_URL: jdbc:mysql://127.0.0.1:3306/stock_db
+          SPRING_DATASOURCE_USERNAME: stock_app
+          SPRING_DATASOURCE_PASSWORD: ci_app_password
+          JWT_SECRET: ci-test-only-jwt-key-not-for-production-123456789
+        run: mvn -B -ntp clean verify
+
+  docker-build:
+    name: Docker image builds
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Build Product-service image
+        run: |
+          docker build --progress=plain \
+            -t ecommerce-product-service:ci \
+            ./backend/product-service
+
+      - name: Build Produser image
+        run: |
+          docker build --progress=plain \
+            -t ecommerce-produser:ci \
+            ./backend/produser
+
+      - name: Build frontend image
+        run: |
+          docker build --progress=plain \
+            -t ecommerce-frontend:ci \
+            ./frontend
+
+      - name: Verify built images
+        run: |
+          docker image inspect ecommerce-product-service:ci
+          docker image inspect ecommerce-produser:ci
+          docker image inspect ecommerce-frontend:ci
+
+  publish-images:
+    name: Publish Docker images to GHCR
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [product-service, produser]
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Prepare image version
+        run: |
+          echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+          echo "VERSION=${GITHUB_SHA}" >> "$GITHUB_ENV"
+
+      - name: Build release Docker images
+        run: |
+          docker build \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            -t "$IMAGE_PREFIX/ecommerce-product-service:$VERSION" \
+            ./backend/product-service
+
+          docker build \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            -t "$IMAGE_PREFIX/ecommerce-produser:$VERSION" \
+            ./backend/produser
+
+          docker build \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            -t "$IMAGE_PREFIX/ecommerce-frontend:$VERSION" \
+            ./frontend
+
+      - name: Log in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" |
+            docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Publish release images
+        run: |
+          docker push "$IMAGE_PREFIX/ecommerce-product-service:$VERSION"
+          docker push "$IMAGE_PREFIX/ecommerce-produser:$VERSION"
+          docker push "$IMAGE_PREFIX/ecommerce-frontend:$VERSION"
+
+      - name: Display published image digests
+        run: |
+          docker image inspect --format '{{json .RepoDigests}}' \
+            "$IMAGE_PREFIX/ecommerce-product-service:$VERSION"
+
+          docker image inspect --format '{{json .RepoDigests}}' \
+            "$IMAGE_PREFIX/ecommerce-produser:$VERSION"
+
+          docker image inspect --format '{{json .RepoDigests}}' \
+            "$IMAGE_PREFIX/ecommerce-frontend:$VERSION"
