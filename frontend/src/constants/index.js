@@ -1,5 +1,5 @@
-export const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'http://localhost:9000/api';
-export const PROD_API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8082/api';
+export const API_BASE_URL = process.env.REACT_APP_USER_API_BASE_URL || '/api';
+export const PROD_API_BASE_URL = process.env.REACT_APP_PRODUCT_API_BASE_URL || '/api';
 export const ACCESS_TOKEN = 'accessToken';
 
 export const POLL_LIST_SIZE = 30;

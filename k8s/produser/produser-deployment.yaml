@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: produser
+spec:
+  strategy:
+    type: Recreate
+  replicas: 1
+  selector:
+    matchLabels:
+      app: produser
+  template:
+    metadata:
+      labels:
+        app: produser
+    spec:
+      containers:
+        - name: produser
+          image: ecommerce-produser:local
+          imagePullPolicy: IfNotPresent
+
+          ports:
+            - containerPort: 9000
+
+          startupProbe:
+            tcpSocket:
+              port: 9000
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 30
+
+          livenessProbe:
+            tcpSocket:
+              port: 9000
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 6
+
+          readinessProbe:
+            tcpSocket:
+              port: 9000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          env:
+            - name: SPRING_DATASOURCE_URL
+              value: "jdbc:mysql://mysql:3306/stock_db"
+
+            - name: SPRING_DATASOURCE_USERNAME
+              value: "stock_app"
+
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mysql-credentials
+                  key: MYSQL_PASSWORD
+
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: produser-jwt
+                  key: JWT_SECRET
+
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "768Mi"
+              cpu: "500m"

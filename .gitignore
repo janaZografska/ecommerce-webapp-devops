@@ -1,0 +1,50 @@
+# ========================================
+# IDE / Editor files
+# ========================================
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+
+# ========================================
+# Java / Maven build outputs
+# ========================================
+**/target/
+**/build/
+
+# ========================================
+# Node.js / Frontend
+# ========================================
+**/node_modules/
+**/coverage/
+
+# ========================================
+# Environment variables and local secrets
+# ========================================
+.env
+.env.*
+!.env.example
+!.env.sample
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.jks
+
+# Local Kubernetes Secret manifests
+/k8s/**/*secret*.yaml
+/k8s/**/*secret*.yml
+
+# ========================================
+# Logs and temporary files
+# ========================================
+*.log
+*.tmp
+
+# ========================================
+# Operating system files
+# ========================================
+.DS_Store
+Thumbs.db

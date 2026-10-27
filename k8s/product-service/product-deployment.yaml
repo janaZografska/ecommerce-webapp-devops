@@ -1,0 +1,68 @@
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: product-service
+spec:
+  strategy:
+    type: Recreate
+  replicas: 1
+  selector:
+    matchLabels:
+      app: product-service
+  template:
+    metadata:
+      labels:
+        app: product-service
+    spec:
+      containers:
+        - name: product-service
+          image: ecommerce-product-service:local
+          imagePullPolicy: IfNotPresent
+
+          ports:
+            - containerPort: 8082
+
+          startupProbe:
+            tcpSocket:
+              port: 8082
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 24
+
+          livenessProbe:
+            tcpSocket:
+              port: 8082
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 6
+
+          readinessProbe:
+            httpGet:
+              path: /api/products
+              port: 8082
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          env:
+            - name: SPRING_DATASOURCE_URL
+              value: "jdbc:mysql://mysql:3306/stock_db"
+
+            - name: SPRING_DATASOURCE_USERNAME
+              value: "stock_app"
+
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mysql-credentials
+                  key: MYSQL_PASSWORD
+
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "768Mi"
+              cpu: "500m"

@@ -1,39 +1,25 @@
-#### Stage 1: Build the react application
-FROM node:12.4.0-alpine as build
 
-# Configure the main working directory inside the docker image. 
-# This is the base directory used in any further RUN, COPY, and ENTRYPOINT 
-# commands.
+# Stage 1: Build the React application
+FROM node:14.21.3-bullseye AS build
+
 WORKDIR /app
 
-# Copy the package.json as well as the package-lock.json and install 
-# the dependencies. This is a separate step so the dependencies 
-# will be cached unless changes to one of those two files 
-# are made.
+# Install dependencies
 COPY package.json package-lock.json ./
-RUN npm install
+RUN npm ci --no-audit --no-fund
 
-# Copy the main application
-COPY . ./
-
-# Arguments
-ARG REACT_APP_API_BASE_URL
-ENV REACT_APP_API_BASE_URL=${REACT_APP_API_BASE_URL}
-
-# Build the application
+# Copy source code and build for production
+COPY . .
 RUN npm run build
 
-#### Stage 2: Serve the React application from Nginx 
-FROM nginx:1.17.0-alpine
 
-# Copy the react build from Stage 1
-COPY --from=build /app/build /var/www
+# Stage 2: Serve the application with Nginx
+FROM nginx:stable-alpine
 
-# Copy our custom nginx config
-COPY nginx.conf /etc/nginx/nginx.conf
+# Copy compiled React files
+COPY --from=build /app/build /usr/share/nginx/html
 
-# Expose port 3000 to the Docker host, so we can access it 
-# from the outside.
+# Copy our Nginx reverse proxy template
+COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
+
 EXPOSE 80
-
-ENTRYPOINT ["nginx","-g","daemon off;"]

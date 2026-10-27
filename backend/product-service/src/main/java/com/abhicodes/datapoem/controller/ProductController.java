@@ -14,11 +14,8 @@ public class ProductController {
     @Autowired
     private ProductService prodService;
 
-    List<Product> temp;
     @GetMapping("/products")
-    public List<Product> displayAll(){
-        temp = prodService.displayAllProducts();
-        System.out.println(temp.get(1).toString());
+    public List<Product> displayAll() {
         return prodService.displayAllProducts();
     }
 
