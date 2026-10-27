@@ -13,13 +13,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  verify-runner:
-    name: Verify Windows runner connectivity
+  deploy-product-service:
+    name: Deploy Product-service to Minikube
     if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, windows, x64, minikube-deploy]
     timeout-minutes: 5
 
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
       - name: Verify Docker and Kubernetes access
         shell: powershell
         run: |
@@ -93,3 +96,22 @@ jobs:
           }
 
           Write-Host "Approved image successfully loaded into Minikube!"
+
+      - name: Deploy Product-service to Minikube
+        shell: powershell
+        env:
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $image = "ghcr.io/janazografska/ecommerce-product-service:$env:RELEASE_SHA"
+
+          Write-Host "Deploying approved image: $image"
+
+          & .\scripts\deploy-product-service.ps1 `
+            -Image $image `
+            -CommitSha $env:RELEASE_SHA `
+            -CheckCluster `
+            -Deploy
+
+          Write-Host "Product-service deployment completed successfully!"
