@@ -173,7 +173,10 @@ spec:
         $changeCause = "image=$Image commit=$CommitSha"
 
         $causePattern = '(?m)^\s*kubernetes\.io/change-cause:\s*["'']?' +
-            [regex]::Escape($changeCause) + '["'']?\s*$'
+            [regex]::Escape("image=$Image") +
+            '\s+' +
+            [regex]::Escape("commit=$CommitSha") +
+            '["'']?\s*$'
 
         if ($deploymentYaml -notmatch $commitPattern) {
             throw "Rendered Deployment is missing the correct Git commit annotation."
