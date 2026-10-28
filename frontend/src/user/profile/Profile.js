@@ -1,10 +1,5 @@
 import React, { Component } from 'react';
-import {
-    Link,
-    Route,
-    withRouter,
-    Switch
-  } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { getUserProfile, getWeatherData } from '../../util/APIUtils';
 import { Avatar, Tabs } from 'antd';
 import { getAvatarColor } from '../../util/Colors';
@@ -12,7 +7,7 @@ import LoadingIndicator  from '../../common/LoadingIndicator';
 import './Profile.css';
 import NotFound from '../../common/NotFound';
 import ServerError from '../../common/ServerError';
-import { Form, Input, Button, Icon, notification } from 'antd';
+import { Form, Input, Button, notification } from 'antd';
 const FormItem = Form.Item;
 
 const TabPane = Tabs.TabPane;
@@ -60,7 +55,7 @@ class Profile extends Component {
 
     loadUserProfile(username) {
         this.setState({
-            isLoading: true
+            isLoading: true, notFound: false, serverError: false
         });
 
         getUserProfile(username)
@@ -91,12 +86,11 @@ class Profile extends Component {
 
     componentDidUpdate(nextProps) {
         if(this.props.match.params.username !== nextProps.match.params.username) {
-            this.loadUserProfile(nextProps.match.params.username);
+            this.loadUserProfile(this.props.match.params.username);
         }        
     }
 
     handleInputChange(event,value) {
-        this.state.q.value = value;
         const target = event.target;
         const inputName = target.name;        
         const inputValue = target.value;

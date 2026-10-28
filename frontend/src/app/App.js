@@ -10,7 +10,8 @@ import {
 import { getCurrentUser } from '../util/APIUtils';
 import { ACCESS_TOKEN } from '../constants';
 import ProductCatalog from '../products/components';
-import NewPoll from '../poll/NewPoll';
+import Cart from '../products/cart';
+import { readCart, saveCart, addItem, changeQuantity } from '../products/cartState';
 import Login from '../user/login/Login';
 import Signup from '../user/signup/Signup';
 import Profile from '../user/profile/Profile';
@@ -25,9 +26,11 @@ const { Content } = Layout;
 
 
 class App extends Component {
+  authRequest = 0;
   constructor(props) {
     super(props);
     this.state = {
+      cart: [],
       currentUser: null,
       isAuthenticated: false,
       isLoading: true
@@ -44,15 +47,22 @@ class App extends Component {
   }
 
   loadCurrentUser() {
-    getCurrentUser()
+    const request = ++this.authRequest;
+    this.setState({isLoading: true});
+    return getCurrentUser()
     .then(response => {
+      if (request !== this.authRequest) return;
       this.setState({
+        cart: readCart(response.id),
         currentUser: response,
         isAuthenticated: true,
         isLoading: false
       });
     }).catch(error => {
+      if (request !== this.authRequest) return;
+      if (error && (error.status === 401 || error.status === 403)) localStorage.removeItem(ACCESS_TOKEN);
       this.setState({
+        cart: [], currentUser: null, isAuthenticated: false,
         isLoading: false
       });  
     });
@@ -62,10 +72,17 @@ class App extends Component {
     this.loadCurrentUser();
   }
 
+  componentWillUnmount() {
+    this.authRequest++;
+  }
+
   handleLogout(redirectTo="/", notificationType="success", description="You're successfully logged out.") {
+    this.authRequest++;
     localStorage.removeItem(ACCESS_TOKEN);
 
     this.setState({
+      isLoading: false,
+      cart: [],
       currentUser: null,
       isAuthenticated: false
     });
@@ -87,6 +104,18 @@ class App extends Component {
     this.props.history.push("/");
   }
 
+  updateCart = transform => {
+    const owner = this.state.currentUser;
+    if (!owner) return;
+    this.setState(state => state.currentUser && state.currentUser.id === owner.id ?
+      {cart: transform(state.cart)} : null, () => {
+      if (!this.state.currentUser || this.state.currentUser.id !== owner.id) return;
+      if (!saveCart(owner.id, this.state.cart)) notification.warning({
+        message: 'Cart storage unavailable', description: 'Your cart works for this visit, but may not survive a refresh.'
+      });
+    });
+  };
+
   render() {
     if(this.state.isLoading) {
       return <LoadingIndicator />
@@ -103,18 +132,18 @@ class App extends Component {
               <Switch>      
                 <Route exact path="/" 
                   render={(props) => <ProductCatalog isAuthenticated={this.state.isAuthenticated} 
-                  currentUser={this.state.currentUser} {...props}></ProductCatalog>
+                  currentUser={this.state.currentUser} onAdd={product => this.updateCart(items => addItem(items, product))} {...props}></ProductCatalog>
                 }>
                 </Route>
                 <Route path="/login" 
                   render={(props) => <Login onLogin={this.handleLogin} {...props} />}></Route>
                 <Route path="/signup" component={Signup}></Route>
-                <Route path="/users/:username/wallet" component={Wallet}></Route>
+                <PrivateRoute authenticated={this.state.isAuthenticated} path="/users/:username/wallet" component={Wallet} handleLogout={this.handleLogout}></PrivateRoute>
                 {/* <Route path="/users/:username/cart" component={Cart}></Route> */}
                 <Route path="/users/:username" 
-                  render={(props) => <Profile isAuthenticated={this.state.isAuthenticated} currentUser={this.state.currentUser} {...props}  />}>
+                  render={(props) => <Profile handleLogout={this.handleLogout} isAuthenticated={this.state.isAuthenticated} currentUser={this.state.currentUser} {...props}  />}>
                 </Route>
-                <PrivateRoute authenticated={this.state.isAuthenticated} path="/poll/new" component={NewPoll} handleLogout={this.handleLogout}></PrivateRoute>
+                <PrivateRoute authenticated={this.state.isAuthenticated} path="/poll/new" component={Cart} items={this.state.cart} onQuantity={(id, delta) => this.updateCart(items => changeQuantity(items, id, delta))} onRemove={id => this.updateCart(items => items.filter(item => item.productId !== id))}></PrivateRoute>
                 <Route component={NotFound}></Route>
               </Switch>
             </div>
