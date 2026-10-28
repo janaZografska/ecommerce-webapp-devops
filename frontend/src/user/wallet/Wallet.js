@@ -1,18 +1,13 @@
 import React, { Component } from 'react';
 import { addMoney } from '../../util/APIUtils';
 import '../../poll/NewPoll.css';  
-import { Form, Input, Button, Icon, Select, Col, notification } from 'antd';
-const Option = Select.Option;
+import { Form, Input, Button, notification } from 'antd';
 const FormItem = Form.Item;
-const { TextArea } = Input
 
 class Wallet extends Component {
     constructor(props) {
         super(props);
         this.state = {
-            username: {
-                value: ''
-            },
             amount: {
                 value: ''
             }
@@ -24,7 +19,7 @@ class Wallet extends Component {
     handleSubmit(event) {
         event.preventDefault();
         const userAmount = {
-            username: this.state.username.value,
+            username: this.props.match.params.username,
             amount: this.state.amount.value
         };
 
@@ -34,7 +29,7 @@ class Wallet extends Component {
                 message: 'My Store',
                 description: "Amount added to Wallet!",
             });         
-            this.props.history.push("/users"+userAmount.username);
+            this.props.history.push("/users/"+encodeURIComponent(userAmount.username));
         }).catch(error => {
             if(error.status === 401) {
                 this.props.handleLogout('/login', 'error', 'You have been logged out. Please login to add amount.');    
@@ -73,7 +68,7 @@ class Wallet extends Component {
                             <Input 
                                 size="large"
                                 name="amount" 
-                                type="number" 
+                                type="number" min="1" step="1" required
                                 autoComplete="off"
                                 placeholder="Amount"
                                 value={this.state.amount.value} 
@@ -84,11 +79,11 @@ class Wallet extends Component {
                             hasFeedback>
                             <Input 
                                 size="large"
-                                name="username" 
+                                name="username" readOnly
                                 type="text" 
                                 autoComplete="off"
                                 placeholder="Your Name"
-                                value={this.state.username.value} 
+                                value={this.props.match.params.username}
                                 onChange={(event) => this.handleInputChange(event)}/>    
                         </FormItem>
                         <FormItem className="poll-form-row">

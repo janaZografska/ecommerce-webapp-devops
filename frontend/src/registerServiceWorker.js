@@ -110,8 +110,14 @@ function checkValidServiceWorker(swUrl) {
 
 export function unregister() {
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.ready.then(registration => {
-      registration.unregister();
+    const workerUrl = new URL(`${process.env.PUBLIC_URL || ''}/service-worker.js`, window.location.href);
+    return navigator.serviceWorker.getRegistration(workerUrl.href).then(registration => {
+      if (!registration) return;
+      const worker = registration.active || registration.waiting || registration.installing;
+      if (worker && worker.scriptURL === workerUrl.href) return registration.unregister();
+    }).catch(() => {
+      console.warn('Unable to unregister the offline worker. Close this tab and clear site data if API navigation still shows the application.');
     });
   }
+  return Promise.resolve();
 }
