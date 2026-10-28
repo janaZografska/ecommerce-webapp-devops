@@ -31,8 +31,8 @@ class AppHeader extends Component {
               </Link>
             </Menu.Item>,
             <Menu.Item key="/poll/new">
-            <Link to="/poll/new">
-              <img src={cartIcon} alt="poll" className="poll-icon" />
+            <Link to="/poll/new" aria-label="Shopping cart">
+              <img src={cartIcon} alt="Shopping cart" className="poll-icon" />
             </Link>
           </Menu.Item>,
           <Menu.Item key="/profile" className="profile-menu">

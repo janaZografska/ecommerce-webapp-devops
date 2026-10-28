@@ -24,7 +24,12 @@ public class ProductController {
 
     @PostMapping("/{id}")
     public Product listProduct(@PathVariable long id){
-        System.out.println("Id: "+id);
         return prodService.listProduct(id);
+    }
+
+    @GetMapping("/products/{id}")
+    public ResponseEntity<Product> getProduct(@PathVariable long id) {
+        return ResponseEntity.ok().header("X-App-Version", "v2")
+                .body(prodService.listProduct(id));
     }
 }

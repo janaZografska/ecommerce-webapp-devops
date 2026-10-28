@@ -1,28 +1,24 @@
 import { PROD_API_BASE_URL, API_BASE_URL, POLL_LIST_SIZE, ACCESS_TOKEN } from '../constants';
 
-const request = (options) => {
-    console.log("json options",options);
-    const headers = new Headers({
-        'Content-Type': 'application/json',
-        'Access-Control-Allow-Origin' : '*'
-    })
-    
-    if(localStorage.getItem(ACCESS_TOKEN)) {
-        headers.append('Authorization', 'Bearer ' + localStorage.getItem(ACCESS_TOKEN))
-    }
-
-    const defaults = {headers: headers};
-    options = Object.assign({}, defaults, options);
-
-    return fetch(options.url, options)
-    .then(response => 
-        response.json().then(json => {
-            if(!response.ok) {
-                return Promise.reject(json);
-            }
-            return json;
-        })
-    );
+const request = options => {
+    const headers = new Headers({'Content-Type': 'application/json'});
+    const token = localStorage.getItem(ACCESS_TOKEN);
+    if (token) headers.append('Authorization', 'Bearer ' + token);
+    return fetch(options.url, {...options, headers}).then(async response => {
+        const text = await response.text();
+        let body;
+        try { body = text ? JSON.parse(text) : null; }
+        catch (error) {
+            if (response.ok) throw new Error('The server returned an unexpected response.');
+            body = {message: 'The server returned an unexpected response.'};
+        }
+        if (!response.ok) {
+            const error = new Error((body && body.message) || 'Request failed. Please try again.');
+            error.status = response.status;
+            throw error;
+        }
+        return body;
+    });
 };
 
 const Weatherrequest = (options) => {
@@ -77,7 +73,7 @@ export function getWeatherData(weatherData){
 
 export function addMoney(userAmount) {
     return request({
-        url: API_BASE_URL + "/users/"+userAmount.username+"/addMoney",
+        url: API_BASE_URL + "/users/"+encodeURIComponent(userAmount.username)+"/addMoney",
         method: 'POST',
         body: JSON.stringify(userAmount.amount)
     });
@@ -100,8 +96,6 @@ export function castVote(voteData) {
 }
 
 export function login(loginRequest) {
-    console.log("login data: ",loginRequest);
-    console.log(JSON.stringify(loginRequest));
     return request({
         url: API_BASE_URL + "/auth/signin",
         method: 'POST',
@@ -119,14 +113,14 @@ export function signup(signupRequest) {
 
 export function checkUsernameAvailability(username) {
     return request({
-        url: API_BASE_URL + "/user/checkUsernameAvailability?username=" + username,
+        url: API_BASE_URL + "/user/checkUsernameAvailability?username=" + encodeURIComponent(username),
         method: 'GET'
     });
 }
 
 export function checkEmailAvailability(email) {
     return request({
-        url: API_BASE_URL + "/user/checkEmailAvailability?email=" + email,
+        url: API_BASE_URL + "/user/checkEmailAvailability?email=" + encodeURIComponent(email),
         method: 'GET'
     });
 }
@@ -145,7 +139,7 @@ export function getCurrentUser() {
 
 export function getUserProfile(username) {
     return request({
-        url: API_BASE_URL + "/users/" + username,
+        url: API_BASE_URL + "/users/" + encodeURIComponent(username),
         method: 'GET'
     });
 }
